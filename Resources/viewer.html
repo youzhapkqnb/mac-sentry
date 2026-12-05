@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0d1816"><title>Mac Sentry · 手机监看</title>
+<style>
+:root{color-scheme:dark;--bg:#0d1816;--surface:#172e28;--line:#32453e;--mint:#abebcf;--muted:#adc0b6;--white:#eff5ef}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--white);font:16px/1.5 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif}main{max-width:600px;margin:auto;padding:calc(24px + env(safe-area-inset-top)) 20px calc(32px + env(safe-area-inset-bottom))}
+header{padding:8px 0 22px}.brand{display:flex;align-items:center;gap:10px;font-size:30px;font-weight:700;letter-spacing:-1.3px}.lens{display:inline-grid;place-items:center;border:2px solid var(--mint);width:29px;height:25px;border-radius:9px}.lens:after{content:"";width:9px;height:9px;border:2px solid var(--mint);border-radius:50%}
+.pill{margin-top:9px;font-size:13px;color:var(--muted);display:flex;align-items:center;gap:6px}.pill:before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor}.online{color:var(--mint)}
+button{font:inherit;cursor:pointer;color:inherit;touch-action:manipulation}button:disabled{opacity:.46;cursor:default}button:focus-visible{outline:2px solid var(--mint);outline-offset:3px}
+.stage{aspect-ratio:16/9;background:#08110f;border:1px solid var(--line);border-radius:16px;overflow:hidden;position:relative;display:grid;place-items:center}.stage img{display:block;width:100%;height:100%;object-fit:contain;position:absolute;inset:0}.empty{text-align:center;color:var(--muted);padding:16px}.card{margin-top:16px;border:1px solid var(--line);background:var(--surface);border-radius:13px;padding:17px}.row{display:flex;align-items:center;justify-content:space-between;gap:12px}.card h2{margin:0;font-size:16px}.row small,.muted{color:var(--muted);font-size:13px}.switch{display:flex;gap:4px;background:#0e1b17;padding:4px;border-radius:11px;margin-top:15px}.switch button{border:0;background:transparent;flex:1;padding:10px;border-radius:8px}.switch button[aria-pressed=true],.primary{background:var(--mint);color:#10231a;font-weight:650}.audio-row{display:flex;gap:12px;align-items:center;justify-content:space-between;padding-top:14px}.minor,.primary{border-radius:9px;padding:8px 13px;flex-shrink:0;min-height:39px}.minor{background:none;border:1px solid var(--line);font-size:14px}.primary{border:0}.wave{width:76%;display:flex;align-items:center;justify-content:center;height:110px;gap:4px}.wave i{width:4px;height:6px;background:var(--mint);border-radius:4px;transition:height .12s}
+#notice{background:#243c31;color:var(--mint);border-radius:10px;padding:10px 14px;font-size:14px;margin-bottom:14px}#gate{margin-top:24px}#gate p{color:var(--muted)}[hidden]{display:none!important}
+.option-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding-top:17px}.option-row span{font-size:14px}.option-row small{display:block;color:var(--muted);font-size:12px;margin-top:2px}.toggle{width:42px;height:25px;flex-shrink:0;border:1px solid var(--line);border-radius:20px;background:#0d1816;padding:3px}.toggle:after{content:"";display:block;width:17px;height:17px;background:#adc0b6;border-radius:50%;transition:transform .15s}.toggle[aria-checked=true]{background:var(--mint);border-color:var(--mint)}.toggle[aria-checked=true]:after{background:#143328;transform:translateX(16px)}footer{margin-top:24px;display:flex;justify-content:space-between;align-items:center;gap:16px}footer small{color:var(--muted);font-size:12px}.stats{display:flex;justify-content:space-between;gap:10px;margin:10px 2px 0;color:var(--muted);font-size:11px;font-variant-numeric:tabular-nums}
+@media(max-width:370px){main{padding-left:12px;padding-right:12px}.stats{flex-direction:column;gap:2px}}
+</style></head><body><main>
+<header><div class="brand"><span class="lens" aria-hidden="true"></span>Mac Sentry</div><span class="pill" id="signal" role="status">连接中</span></header>
+<section class="card" id="gate"><h2 id="gateTitle">正在连接 Mac</h2><p id="gateText">正在验证配对信息…</p><button id="retry" class="primary" hidden>重新连接</button></section>
+<div id="workspace" hidden>
+<div id="notice" role="status" hidden></div>
+<div class="stage"><span class="empty" id="placeholder">等待摄像头画面</span><img id="picture" alt="Mac 摄像头实时画面" hidden><div class="wave" id="wave" aria-label="麦克风电平" hidden></div></div>
+<div class="stats"><span id="captureStats">等待采集</span><span id="clock"></span></div>
+<div class="card"><div class="row"><h2>实时监看</h2><small>不保存录像</small></div>
+<div class="switch"><button id="watch" aria-pressed="true">看画面</button><button id="listen" aria-pressed="false">只听声音</button></div>
+<div class="option-row"><span>低带宽模式<small id="qualityHint">720p · 最高 30 帧/秒</small></span><button id="bandwidth" class="toggle" role="switch" aria-checked="false" aria-label="低带宽模式"></button></div>
+<div class="audio-row"><span class="muted" id="micStatus">麦克风</span><button id="sound" class="minor" disabled>开启声音</button></div></div>
+<footer><small>由你的 Mac 提供实时画面<br>请保持 Mac 开盖、联网</small><button id="disconnect" class="minor">断开连接</button></footer></div>
+</main><script>
+'use strict';
+const $=id=>document.getElementById(id);
+const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+let paired=false,connecting=false,generation=0,mode='video',muted=true,mic=false,soundGeneration=0,ctx=null;
+let noticeTimer,lastFrameTime=0,lastAdvance=0,streamOpen=false,retryTimer=0,streamCounter=0,healthy=false;
+const viewerID=Date.now().toString(36)+'-'+Math.random().toString(36).slice(2);
+let streamID='',streamStarted=0;
+let lowBandwidth=false;
+try{lowBandwidth=localStorage.getItem('sentry-low-bandwidth')==='true'}catch{}
+function quality(){
+  $('bandwidth').setAttribute('aria-checked',String(lowBandwidth));
+  $('qualityHint').textContent=lowBandwidth?'480 像素宽 · 约 6 帧/秒':'720p · 最高 30 帧/秒';
+}
+quality();
+$('bandwidth').onclick=()=>{
+  lowBandwidth=!lowBandwidth;quality();
+  try{localStorage.setItem('sentry-low-bandwidth',String(lowBandwidth))}catch{}
+  stopStream();ensureStream()
+};
+const bars=Array.from({length:32},()=>{const b=document.createElement('i');$('wave').append(b);return b});
+async function api(path,options={},timeout=4500){
+  const run=generation,controller=new AbortController(),timer=setTimeout(()=>controller.abort(),timeout);
+  try{
+    const response=await fetch(path,{cache:'no-store',...options,signal:controller.signal});
+    if(response.status===401||response.status===403){if(run===generation)unpair();throw Error('pair')}
+    if(!response.ok)throw Error('network');
+    return response;
+  }finally{clearTimeout(timer)}
+}
+function signal(label,style=''){$('signal').textContent=label;$('signal').className='pill '+style}
+function notice(text){clearTimeout(noticeTimer);$('notice').textContent=text;$('notice').hidden=false;noticeTimer=setTimeout(()=>$('notice').hidden=true,5000)}
+function stopStream(text='等待摄像头画面'){
+  streamOpen=false;streamID='';clearTimeout(retryTimer);retryTimer=0;
+  $('picture').hidden=true;$('picture').removeAttribute('src');
+  $('placeholder').textContent=text;$('placeholder').hidden=mode==='audio';
+}
+function wantsStream(){return paired&&healthy&&mode==='video'&&!document.hidden}
+function ensureStream(){
+  if(!wantsStream()||streamOpen||retryTimer)return;
+  streamOpen=true;streamStarted=performance.now();streamID=viewerID+'-'+(++streamCounter);
+  $('picture').src='/stream?quality='+(lowBandwidth?'low':'standard')+'&session='+streamID;
+}
+function revealFrame(){
+  if(streamOpen&&wantsStream()&&$('picture').naturalWidth>0){
+    $('picture').hidden=false;$('placeholder').hidden=true;
+  }
+}
+$('picture').onload=revealFrame;
+$('picture').onerror=()=>{
+  if(!streamOpen)return;
+  stopStream('正在恢复实时画面…');
+  retryTimer=setTimeout(()=>{retryTimer=0;ensureStream()},700)
+};
+function unpair(){
+  generation++;paired=false;healthy=false;connecting=false;stopAudio();stopStream('等待配对');
+  $('workspace').hidden=true;$('gate').hidden=false;$('retry').hidden=true;
+  $('gateTitle').textContent='请用手机扫描配对码';
+  $('gateText').textContent='在 Mac 上开启监看后，扫描窗口中的二维码。每次开启都会生成新的配对码。';signal('待配对')
+}
+function stale(){
+  healthy=false;signal('连接中断');stopStream('等待 Mac 恢复连接…');
+  mic=false;$('sound').disabled=true;$('listen').disabled=true;
+  $('captureStats').textContent='等待采集';$('clock').textContent='';
+  if(!muted)stopAudio()
+}
+async function start(){
+  if(connecting||paired)return;
+  connecting=true;const run=++generation;
+  $('retry').hidden=true;$('gateTitle').textContent='正在连接 Mac';$('gateText').textContent='正在验证配对信息…';signal('连接中');
+  try{
+    const key=location.hash.slice(1);
+    if(key){await api('/pair',{method:'POST',headers:{'X-Pair-Key':key}});history.replaceState(null,'',location.pathname)}
+    const state=await(await api('/status')).json();
+    if(run!==generation)return;
+    paired=true;connecting=false;lastFrameTime=0;lastAdvance=0;
+    $('gate').hidden=true;$('workspace').hidden=false;renderStatus(state);statusLoop(run);
+  }catch{if(run===generation){
+    connecting=false;signal('无法连接');$('gateTitle').textContent='无法连接 Mac';
+    $('gateText').textContent='确认 Mac 已开启监看，两台设备在同一 Wi-Fi 或私人 VPN 中，再点重试。';$('retry').hidden=false
+  }}
+}
+$('retry').onclick=start;
+const active=run=>paired&&run===generation;
+function renderStatus(s,checkedStream=''){
+  if(s.frameTime!==lastFrameTime){lastFrameTime=s.frameTime;lastAdvance=Date.now()}
+  healthy=!!(s.frameTime>0&&lastAdvance&&Date.now()-lastAdvance<3500);
+  mic=s.microphone&&healthy;
+  if(!mic&&!muted)stopAudio();
+  $('sound').disabled=!mic;$('listen').disabled=!mic;
+  $('micStatus').textContent=mic?(s.microphoneName||'Mac 麦克风'):'Mac 麦克风未开启';
+  $('captureStats').textContent=healthy?'Mac 采集 '+s.width+' × '+s.height+' · '+Math.round(s.fps)+' fps':'等待采集';
+  $('clock').textContent=healthy?new Date(s.frameTime*1000).toLocaleTimeString('zh-CN',{hour12:false}):'';
+  signal(healthy?'已连接 · 实时监看':'等待画面',healthy?'online':'');
+  if(!healthy)stopStream();
+  else{
+    // Image.complete is true even for an ongoing MJPEG stream in some browsers.
+    // Ask the server whether this exact stream is still connected instead.
+    if(checkedStream&&checkedStream===streamID&&s.streamConnected===false&&performance.now()-streamStarted>1200)stopStream();
+    ensureStream();revealFrame()
+  }
+}
+async function statusLoop(run){
+  while(active(run)){
+    if(!document.hidden)try{
+      const checkedStream=streamID;
+      const s=await(await api('/status'+(checkedStream?'?stream='+checkedStream:''))).json();
+      if(active(run))renderStatus(s,checkedStream);
+    }catch{if(active(run))stale()}
+    await sleep(1000)
+  }
+}
+// Some browsers do not emit an image load event until the multipart stream ends.
+setInterval(revealFrame,100);
+function stopAudio(){
+  muted=true;soundGeneration++;
+  const old=ctx;ctx=null;if(old&&old.state!=='closed')old.close().catch(()=>{});
+  $('sound').textContent='开启声音';bars.forEach(b=>b.style.height='6px')
+}
+async function startAudio(){
+  if(!mic||!muted)return;
+  const run=++soundGeneration;
+  try{
+    const ac=new (window.AudioContext||window.webkitAudioContext)({latencyHint:'interactive'});ctx=ac;muted=false;
+    await ac.resume();if(run!==soundGeneration)return;
+    ac.onstatechange=()=>{if(ac===ctx&&ac.state==='suspended'){stopAudio();notice('收听已暂停，点「开启声音」继续。')}};
+    $('sound').textContent='关闭声音';let seq=null,cursor=0,failures=0;
+    while(!muted&&run===soundGeneration&&!document.hidden){
+      let raw;
+      try{
+        const res=await api('/audio'+(seq===null?'':'?after='+seq),{},1500);
+        raw=new Int16Array(await res.arrayBuffer());
+        seq=Number(res.headers.get('X-Audio-Sequence'));
+        failures=0;$('sound').textContent='关闭声音';
+      }catch(error){
+        if(run!==soundGeneration)break;
+        if(!paired||!healthy||++failures>=3)throw error;
+        seq=null;cursor=0;$('sound').textContent='正在恢复声音…';
+        await sleep(150);continue
+      }
+      if(run!==soundGeneration)break;
+      if(raw.length){
+        const buffer=ac.createBuffer(1,raw.length,24000),float=buffer.getChannelData(0);
+        for(let i=0;i<raw.length;i++)float[i]=raw[i]/32768;
+        for(let i=0;i<bars.length;i++){
+          const offset=Math.floor(i*raw.length/bars.length);let peak=0;
+          for(let j=offset;j<Math.min(raw.length,offset+48);j++)peak=Math.max(peak,Math.abs(float[j]));
+          bars[i].style.height=(6+Math.min(1,peak*4)*88)+'px'
+        }
+        if(cursor<ac.currentTime||cursor>ac.currentTime+0.3)cursor=ac.currentTime+0.05;
+        const source=ac.createBufferSource();source.buffer=buffer;source.connect(ac.destination);
+        source.start(cursor);cursor+=buffer.duration;
+      }
+      await sleep(100)
+    }
+  }catch(error){
+    if(run===soundGeneration){
+      console.warn('Audio stream stopped:',error.name,error.message);
+      stopAudio();notice('声音连接中断，点「开启声音」重试。')
+    }
+  }
+}
+function setMode(next){
+  mode=next;$('watch').setAttribute('aria-pressed',String(next==='video'));$('listen').setAttribute('aria-pressed',String(next==='audio'));
+  $('wave').hidden=next!=='audio';stopStream();
+  if(next==='audio')startAudio();else ensureStream()
+}
+$('watch').onclick=()=>setMode('video');$('listen').onclick=()=>setMode('audio');$('sound').onclick=()=>muted?startAudio():stopAudio();
+$('disconnect').onclick=async()=>{
+  $('disconnect').disabled=true;stopAudio();stopStream();
+  try{
+    await api('/unpair',{method:'POST',headers:{'X-Sentry-Action':'disconnect'}});
+    unpair();$('gateTitle').textContent='已断开连接';
+    $('gateText').textContent='此浏览器已退出监看。Mac 仍在提供实时画面，重新扫码即可连接。';signal('已断开')
+  }catch{if(paired)notice('暂时无法断开，请恢复网络后重试，或在 Mac 上停止监看。')}
+  finally{$('disconnect').disabled=false}
+};
+document.addEventListener('visibilitychange',()=>{
+  if(document.hidden){stopAudio();stopStream('返回后恢复画面')}
+  else ensureStream()
+});
+window.addEventListener('pagehide',()=>{stopAudio();stopStream()});
+window.addEventListener('pageshow',()=>ensureStream());
+start();
+</script></body></html>

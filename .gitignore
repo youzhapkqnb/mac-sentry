@@ -1,0 +1,26 @@
+# Local application bundles and release downloads
+*.app/
+dist/
+
+# macOS and editor files
+.DS_Store
+._*
+.vscode/
+.idea/
+
+# Build intermediates
+.build/
+.swiftpm/
+build/
+*.dSYM/
+*.log
+
+# Local credentials and configuration
+.env
+.env.*
+*.pem
+*.key
+
+# User recordings and temporary captures
+Events/
+.recording-*/

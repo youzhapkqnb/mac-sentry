@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CFBundleName</key><string>Mac Sentry</string>
+<key>CFBundleDisplayName</key><string>Mac Sentry</string>
+<key>CFBundleExecutable</key><string>MacSentry</string>
+<key>CFBundleIconFile</key><string>AppIcon</string>
+<key>CFBundleIdentifier</key><string>local.macsentry.monitor</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>CFBundleVersion</key><string>2</string>
+<key>CFBundleShortVersionString</key><string>1.1</string>
+<key>LSMinimumSystemVersion</key><string>14.0</string>
+<key>LSUIElement</key><true/>
+<key>NSHighResolutionCapable</key><true/>
+<key>NSCameraUsageDescription</key><string>用于在你的 Mac 上显示实时画面，并让配对的手机实时查看。</string>
+<key>NSMicrophoneUsageDescription</key><string>开启「收录声音」时，使用所选麦克风让配对的手机实时收听。</string>
+<key>NSLocalNetworkUsageDescription</key><string>用于让配对的手机通过所选的本地网络访问 Mac 摄像头。</string>
+</dict></plist>
